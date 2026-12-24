@@ -12,11 +12,24 @@ export default function AuthCallbackPage() {
     async function complete(){
       const supabase=getBrowserSupabase();
       if (!supabase) { setError("Konfigurasi Supabase belum tersedia."); return; }
-      const code=new URLSearchParams(window.location.search).get("code");
-      if (!code) { setError("Sesi login tidak ditemukan."); return; }
-      const {error:sessionError}=await supabase.auth.exchangeCodeForSession(code);
+      const params=new URLSearchParams(window.location.search);
+      const oauthError=params.get("error_description") ?? params.get("error");
+      if (oauthError) { setError(oauthError); return; }
+
+      const {data,error:sessionError}=await supabase.auth.getSession();
       if (!active) return;
-      if (sessionError) setError(sessionError.message);
+      if (sessionError) { setError(sessionError.message); return; }
+      if (data.session) { router.replace("/"); return; }
+
+      const code=params.get("code");
+      if (!code) {
+        setError("Sesi login tidak ditemukan. Silakan kembali ke halaman masuk dan coba lagi.");
+        return;
+      }
+
+      const {error:exchangeError}=await supabase.auth.exchangeCodeForSession(code);
+      if (!active) return;
+      if (exchangeError) setError(exchangeError.message);
       else router.replace("/");
     }
     void complete();
