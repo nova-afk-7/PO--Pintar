@@ -29,13 +29,9 @@ export default function StatusPage() {
     if(!value.trim()) return;
     setLoading(true);
     setStatus(null);
-    try {
-      setStatus(await fetchStatus(value));
-    } catch {
-      setStatus('Tidak dapat terhubung. Periksa koneksi lalu coba lagi.');
-    } finally {
-      setLoading(false);
-    }
+    try { setStatus(await fetchStatus(value)); }
+    catch { setStatus('Tidak dapat terhubung. Periksa koneksi lalu coba lagi.'); }
+    finally { setLoading(false); }
   }
   return (
     <main className="min-h-screen bg-[#f7f8fa]">
