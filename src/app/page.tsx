@@ -1,7 +1,8 @@
 import Link from "next/link";
-import { Bell, Bot, ChevronDown, ClipboardCheck, Package, ShoppingBag, Users } from "lucide-react";
+import { Bell, Bot, ChevronDown, ClipboardCheck, Package, ShoppingBag } from "lucide-react";
 import AuthGate from "@/components/AuthGate";
 import RecentOrders from "@/components/RecentOrders";
+import InventorySummary, { InventoryQuickStat } from "@/components/InventorySummary";
 
 const nav = [
   ["Ringkasan", "⌂"], ["Pesanan", "▤"], ["Menu dan Produk", "◫"], ["Resep dan Bahan", "⌘"],
@@ -47,14 +48,11 @@ export default function Dashboard() {
             <Stat title="Pesanan masuk" value="48" note="+12 dari kemarin" icon={<ShoppingBag/>}/>
             <Stat title="Menunggu konfirmasi" value="9" note="Perlu ditinjau" icon={<ClipboardCheck/>} warning/>
             <Stat title="Produk terjual" value="126" note="Tahun ini" icon={<Package/>}/>
-            <Stat title="Stok bahan" value="82%" note="Dari kebutuhan PO" icon={<Users/>}/>
+            <InventoryQuickStat />
           </div>
           <div className="mt-5 grid gap-5 xl:grid-cols-[1.55fr_1fr]">
             <RecentOrders />
-            <div className="rounded-xl border bg-white p-5">
-              <div className="mb-4 flex items-center justify-between"><h3 className="font-bold">Kebutuhan bahan</h3><span className="rounded-full bg-amber-50 px-2 py-1 text-xs font-bold text-amber-700">3 hampir habis</span></div>
-              {[["Tepung terigu","24 kg","72%", "good"],["Gula pasir","8 kg","38%","warn"],["Cokelat","5 kg","28%","warn"],["Telur","42 butir","61%","good"]].map(([n,q,p,c]) => <div key={n} className="mb-4"><div className="mb-2 flex justify-between text-sm"><span>{n}</span><b>{q}</b></div><div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className={`h-full rounded-full ${c==="warn"?"bg-amber-400":"bg-emerald-500"}`} style={{width:p}}/></div></div>)}
-            </div>
+            <InventorySummary />
           </div>
           <div className="mt-5 grid gap-5 md:grid-cols-2">
             <div className="rounded-xl border bg-white p-5"><h3 className="mb-4 font-bold">Jadwal produksi terdekat</h3><div className="rounded-lg border-l-4 border-amber-400 bg-amber-50 p-4"><b>28 Desember • 08:00</b><p className="mt-1 text-sm text-slate-600">Brownies - 32 box • 4 jam</p></div></div>

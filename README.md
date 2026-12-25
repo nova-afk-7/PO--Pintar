@@ -10,7 +10,9 @@ cp .env.example .env.local
 npm run dev
 ```
 
-Jalankan `supabase/schema.sql` pada Supabase PostgreSQL, lalu isi kredensial pada `.env.local`.
+Jalankan `supabase/schema.sql`, `supabase/public_orders.sql`, lalu `supabase/inventory.sql` pada Supabase SQL Editor. Skrip pesanan membuat penyimpanan pesanan dan fungsi cek status. Skrip inventaris menghubungkan bahan, stok per batch, pemasok, dan mutasi stok ke akun penjual. Skrip inventaris tidak mengisi stok contoh; penjual perlu memasukkan bahan dan saldo awal dari kondisi fisik.
+
+Isi `NEXT_PUBLIC_SUPABASE_URL` dan `NEXT_PUBLIC_SUPABASE_ANON_KEY` pada `.env.local` untuk pengembangan lokal. Aplikasi tidak memerlukan service-role key.
 
 ## Login Google penjual
 
@@ -55,7 +57,6 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
-
 
 ## Penyimpanan pesanan
 

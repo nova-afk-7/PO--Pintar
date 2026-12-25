@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import AgentPanel from "@/components/AgentPanel";
 import AuthGate from "@/components/AuthGate";
+import InventoryManager from "@/components/InventoryManager";
 
 export const instant = false;
 
@@ -82,7 +83,7 @@ export default async function SectionPage({
           </div>
         </header>
 
-        {section === "ai-agent" ? <AgentPanel /> : <SectionContent section={section} title={page.title} description={page.description} />}
+        {section === "ai-agent" ? <AgentPanel /> : section === "stok-bahan" ? <InventoryManager /> : <SectionContent section={section} title={page.title} description={page.description} />}
       </div>
     </main>
     </AuthGate>
