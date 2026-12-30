@@ -16,18 +16,15 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
         if (active) setAllowed(true);
         return;
       }
-
-      const demo=window.localStorage.getItem("po-pintar-demo");
       const supabase=getBrowserSupabase();
-      if (demo === "true") {
-        if (active) setAllowed(true);
-        return;
-      }
       if (supabase) {
         const { data }=await supabase.auth.getSession();
         if (data.session) {
-          if (active) setAllowed(true);
-          return;
+          const { error } = await supabase.rpc("inventory_owner_id", { p_create: true });
+          if (!error) {
+            if (active) setAllowed(true);
+            return;
+          }
         }
       }
       router.replace("/login");

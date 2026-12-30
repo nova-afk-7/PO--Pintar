@@ -82,7 +82,7 @@ async function loadInventory() {
 }
 
 function quantity(value: number) {
-  return new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 }).format(value);
+  return new Intl.NumberFormat("id-ID", { maximumFractionDigits: 6 }).format(value);
 }
 
 export function InventoryQuickStat() {
@@ -92,18 +92,11 @@ export function InventoryQuickStat() {
   const refresh = useCallback(async () => {
     try {
       const ingredients = await loadInventory();
-      const today = new Date().toISOString().slice(0, 10);
       setCount(
         ingredients.filter(
           (ingredient) =>
             (ingredient.minimum_stok > 0 &&
-              ingredient.jumlah_tersedia <= ingredient.minimum_stok) ||
-            ingredient.batches.some(
-              (batch) =>
-                batch.quantity > 0 &&
-                batch.expiry_date !== null &&
-                batch.expiry_date < today,
-            ),
+              ingredient.jumlah_tersedia < ingredient.minimum_stok),
         ).length,
       );
       setMessage("");
@@ -174,14 +167,7 @@ export default function InventorySummary() {
 
   const needsAttention = (ingredient: SummaryIngredient) =>
     (ingredient.minimum_stok > 0 &&
-      ingredient.jumlah_tersedia <= ingredient.minimum_stok) ||
-    ingredient.batches.some(
-      (batch) =>
-        batch.quantity > 0 &&
-        batch.expiry_date !== null &&
-        today !== "" &&
-        batch.expiry_date < today,
-    );
+      ingredient.jumlah_tersedia < ingredient.minimum_stok);
 
   const orderedIngredients = [...ingredients].sort((left, right) => {
     const attentionDifference =
@@ -194,12 +180,12 @@ export default function InventorySummary() {
 
   return (
     <div className="rounded-xl border bg-white p-5">
-      <div className="mb-4 flex items-center justify-between gap-2">
-        <div>
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
+        <div className="min-w-0">
           <h3 className="font-bold">Stok bahan</h3>
           <p className="text-xs text-slate-500">Jumlah layak pakai dibanding batas minimum</p>
         </div>
-        <span className="rounded-full bg-amber-50 px-2 py-1 text-xs font-bold text-amber-700">
+        <span className="shrink-0 rounded-full bg-amber-50 px-2 py-1 text-xs font-bold text-amber-700">
           {loading ? "Memuat..." : `${urgentCount} perlu dicek`}
         </span>
       </div>
@@ -218,7 +204,7 @@ export default function InventorySummary() {
           {visibleIngredients.map((ingredient) => {
             const low =
               ingredient.minimum_stok > 0 &&
-              ingredient.jumlah_tersedia <= ingredient.minimum_stok;
+              ingredient.jumlah_tersedia < ingredient.minimum_stok;
             const percentage =
               ingredient.minimum_stok > 0
                 ? Math.min(100, (ingredient.jumlah_tersedia / ingredient.minimum_stok) * 100)

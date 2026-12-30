@@ -14,21 +14,24 @@ type Order = {
   id: string;
   customer_name: string;
   pickup_date: string;
+  po_id?: string | null;
   items: OrderItem[];
   status: "draft" | "terkonfirmasi";
   created_at: string;
 };
 
-const menuNames: Record<string, string> = {
-  brownies: "Brownies Cokelat",
-  lapis: "Lapis Legit",
-  nasi: "Nasi Kotak Komplit",
-};
-const menuUnits: Record<string, string> = {
-  brownies: "box",
-  lapis: "paket",
-  nasi: "pcs",
-};
+type MenuProduct = { code: string; name: string };
+
+function isMenuProduct(value: unknown): value is MenuProduct {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "code" in value &&
+    typeof value.code === "string" &&
+    "name" in value &&
+    typeof value.name === "string"
+  );
+}
 
 function isOrderItem(value: unknown): value is OrderItem {
   return (
@@ -80,8 +83,13 @@ function formatPickupDate(value: string) {
     : date.toLocaleDateString("id-ID", { day: "numeric", month: "short" });
 }
 
-export default function RecentOrders() {
+export default function RecentOrders({
+  period,
+}: {
+  period: { id: string; starts_at: string; closes_at: string } | null;
+}) {
   const [orders, setOrders] = useState<Order[]>([]);
+  const [menuNames, setMenuNames] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
@@ -109,11 +117,15 @@ export default function RecentOrders() {
         throw new Error("Sesi penjual tidak ditemukan. Silakan masuk kembali.");
       }
 
-      const response = await fetch("/api/orders", {
-        cache: "no-store",
-        headers: { Authorization: `Bearer ${session.access_token}` },
-      });
-      const payload: unknown = await response.json();
+      const headers = { Authorization: `Bearer ${session.access_token}` };
+      const [response, productsResponse] = await Promise.all([
+        fetch("/api/orders", { cache: "no-store", headers }),
+        fetch("/api/workflow/products", { cache: "no-store", headers }),
+      ]);
+      const [payload, productsPayload] = await Promise.all([
+        response.json() as Promise<unknown>,
+        productsResponse.json() as Promise<unknown>,
+      ]);
 
       if (!response.ok) {
         throw new Error(getErrorMessage(payload, "Pesanan tidak dapat dimuat."));
@@ -128,7 +140,25 @@ export default function RecentOrders() {
         throw new Error("Format data pesanan dari server tidak valid.");
       }
 
+      if (!productsResponse.ok) {
+        throw new Error(getErrorMessage(productsPayload, "Nama menu tidak dapat dimuat."));
+      }
+      if (
+        typeof productsPayload !== "object" ||
+        productsPayload === null ||
+        !("products" in productsPayload) ||
+        !Array.isArray(productsPayload.products) ||
+        !productsPayload.products.every(isMenuProduct)
+      ) {
+        throw new Error("Format data menu dari server tidak valid.");
+      }
+      const menuNames: Record<string, string> = {};
+      for (const product of productsPayload.products) {
+        menuNames[product.code] = product.name;
+      }
+
       setOrders(payload.orders);
+      setMenuNames(menuNames);
       setNow(Date.now());
     } catch (loadError) {
       setError(
@@ -158,12 +188,16 @@ export default function RecentOrders() {
   const recentOrders = orders
     .filter((order) => {
       const createdAt = new Date(order.created_at).getTime();
-      return Number.isFinite(createdAt) && createdAt >= cutoff;
+      if (!Number.isFinite(createdAt) || createdAt < cutoff) return false;
+      if (!period) return false;
+      if (order.po_id) return order.po_id === period.id;
+      return order.pickup_date >= period.starts_at &&
+        order.pickup_date <= period.closes_at;
     })
     .slice(0, 4);
 
   return (
-    <div className="rounded-xl border bg-white p-5">
+    <div className="min-w-0 rounded-xl border bg-white p-5">
       <div className="mb-4 flex items-center justify-between gap-3">
         <div>
           <h3 className="font-bold">Pesanan terbaru</h3>
@@ -233,7 +267,7 @@ export default function RecentOrders() {
                     {order.items
                       .map(
                         (item) =>
-                          `${menuNames[item.menu_id] ?? item.menu_id} × ${item.quantity} ${menuUnits[item.menu_id] ?? ""}`.trim(),
+                          `${menuNames[item.menu_id] ?? item.menu_id} × ${item.quantity}`,
                       )
                       .join(", ")}
                   </td>

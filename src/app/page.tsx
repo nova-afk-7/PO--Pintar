@@ -1,70 +1,30 @@
-import Link from "next/link";
-import { Bell, Bot, ChevronDown, ClipboardCheck, Package, ShoppingBag } from "lucide-react";
-import AuthGate from "@/components/AuthGate";
-import RecentOrders from "@/components/RecentOrders";
-import InventorySummary, { InventoryQuickStat } from "@/components/InventorySummary";
+"use client";
 
-const nav = [
-  ["Ringkasan", "⌂"], ["Pesanan", "▤"], ["Menu dan Produk", "◫"], ["Resep dan Bahan", "⌘"],
-  ["Stok Bahan", "▦"], ["Pemasok", "♙"], ["Pengadaan Bahan", "⇩"], ["Jadwal Produksi", "◷"],
-  ["AI Agent", "✦"], ["Persetujuan", "✓"], ["Log Aktivitas", "≡"], ["Pengaturan", "⚙"],
-];
+import { useState } from "react";
+import AuthGate from "@/components/AuthGate";
+import SellerShell from "@/components/SellerShell";
+import RecentOrders from "@/components/RecentOrders";
+import InventorySummary from "@/components/InventorySummary";
+import DashboardOperationalSummary from "@/components/DashboardOperationalSummary";
 
 export default function Dashboard() {
+  const [selectedPeriod, setSelectedPeriod] = useState<{
+    id: string;
+    name: string;
+    starts_at: string;
+    closes_at: string;
+  } | null>(null);
   return (
     <AuthGate>
-    <main className="min-h-screen bg-[#f4f6f8] text-slate-900">
-      <aside className="fixed left-0 top-0 z-20 h-screen w-[248px] bg-[#101c2c] text-slate-300">
-        <div className="flex h-[72px] items-center gap-3 px-6">
-          <div className="grid h-9 w-9 place-items-center rounded-xl bg-[#f4b83f] text-[#101c2c] font-black">P</div>
-          <div><div className="font-bold text-white">PO-Pintar</div><div className="text-[11px] text-slate-400">Agen Pengelola PO</div></div>
-        </div>
-        <nav className="px-3 pt-3">
-          {nav.map(([label, icon], i) => (
-            <Link key={label} href={i === 0 ? "/" : `/${label.toLowerCase().replaceAll(" ", "-")}`} className={`mb-1 flex h-10 items-center gap-3 rounded-lg px-3 text-[13px] ${i === 0 ? "bg-[#1f3047] text-white" : "hover:bg-white/5"}`}>
-              <span className="w-5 text-center text-base">{icon}</span>{label}
-            </Link>
-          ))}
-        </nav>
-        <div className="absolute bottom-5 left-3 right-3 rounded-xl border border-white/10 p-3">
-          <div className="text-xs text-slate-400">Dapur Rasa Ibu</div><div className="mt-1 text-sm font-semibold text-white">Admin Penjual</div>
-        </div>
-      </aside>
-      <div className="ml-[248px]">
-        <header className="sticky top-0 z-10 flex h-[72px] items-center justify-between border-b bg-white px-8">
-          <div><p className="text-xs text-slate-500">Ringkasan</p><h1 className="text-xl font-bold">Selamat pagi, Ibu Sari</h1></div>
-          <div className="flex items-center gap-3">
-            <Link href="/pesan" className="rounded-lg border px-4 py-2 text-sm font-semibold">Lihat halaman pembeli</Link>
-            <button className="relative grid h-10 w-10 place-items-center rounded-full border"><Bell size={18}/><span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-red-500"/></button>
-            <div className="grid h-10 w-10 place-items-center rounded-full bg-amber-100 text-sm font-bold">SI</div>
-          </div>
-        </header>
-        <section className="p-8">
-          <div className="mb-6 flex items-end justify-between">
-            <div><h2 className="text-lg font-bold">Ringkasan Operasional</h2><p className="text-sm text-slate-500">Senin, 24 Desember 2026</p></div>
-            <button className="flex items-center gap-2 rounded-lg border bg-white px-3 py-2 text-sm">Periode PO: 28–30 Des <ChevronDown size={15}/></button>
-          </div>
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-            <Stat title="Pesanan masuk" value="48" note="+12 dari kemarin" icon={<ShoppingBag/>}/>
-            <Stat title="Menunggu konfirmasi" value="9" note="Perlu ditinjau" icon={<ClipboardCheck/>} warning/>
-            <Stat title="Produk terjual" value="126" note="Tahun ini" icon={<Package/>}/>
-            <InventoryQuickStat />
-          </div>
+    <SellerShell title="Beranda">
+        <section className="min-w-0 p-4 sm:p-8">
+          <DashboardOperationalSummary onPeriodChange={setSelectedPeriod} />
           <div className="mt-5 grid gap-5 xl:grid-cols-[1.55fr_1fr]">
-            <RecentOrders />
+            <RecentOrders period={selectedPeriod} />
             <InventorySummary />
           </div>
-          <div className="mt-5 grid gap-5 md:grid-cols-2">
-            <div className="rounded-xl border bg-white p-5"><h3 className="mb-4 font-bold">Jadwal produksi terdekat</h3><div className="rounded-lg border-l-4 border-amber-400 bg-amber-50 p-4"><b>28 Desember • 08:00</b><p className="mt-1 text-sm text-slate-600">Brownies - 32 box • 4 jam</p></div></div>
-            <div className="rounded-xl border bg-white p-5"><h3 className="mb-4 font-bold">Aktivitas AI Agent terbaru</h3><div className="flex gap-3"><div className="grid h-9 w-9 place-items-center rounded-lg bg-violet-100 text-violet-600"><Bot size={18}/></div><div><b className="text-sm">Rekap pesanan minggu ini</b><p className="text-xs text-slate-500">Selesai • 12 menit lalu</p></div></div></div>
-          </div>
         </section>
-      </div>
-    </main>
+    </SellerShell>
     </AuthGate>
   );
-}
-
-function Stat({title,value,note,icon,warning=false}:{title:string,value:string,note:string,icon:React.ReactNode,warning?:boolean}) {
-  return <div className="rounded-xl border bg-white p-5"><div className="flex items-start justify-between"><div><p className="text-sm text-slate-500">{title}</p><p className="mt-2 text-3xl font-bold">{value}</p></div><div className={`grid h-10 w-10 place-items-center rounded-lg ${warning?"bg-amber-50 text-amber-600":"bg-slate-100 text-slate-600"}`}>{icon}</div></div><p className={`mt-3 text-xs ${warning?"text-amber-600":"text-emerald-600"}`}>{note}</p></div>
 }

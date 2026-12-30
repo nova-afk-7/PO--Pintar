@@ -6,6 +6,7 @@ const ingredientSchema = z.object({
   action: z.literal("create"),
   name: z.string().trim().min(2).max(100),
   unit: z.string().trim().min(1).max(20),
+  package_factor: z.number().positive().max(1_000_000).optional(),
   minimum_stock: z.number().min(0).max(1_000_000_000),
 });
 
@@ -37,6 +38,7 @@ const updateSchema = z.object({
   ingredient_id: z.string().uuid(),
   name: z.string().trim().min(2).max(100),
   unit: z.string().trim().min(1).max(20),
+  package_factor: z.number().positive().max(1_000_000).optional(),
   minimum_stock: z.number().min(0).max(1_000_000_000),
 });
 
@@ -126,9 +128,27 @@ export async function GET(request: Request) {
   const auth = await getAuthenticatedSupabase(request);
   if ("error" in auth) return auth.error;
 
-  const { data, error } = await auth.supabase.rpc("get_inventory");
+  const [{ data, error }, { data: unitData, error: unitError }] = await Promise.all([
+    auth.supabase.rpc("get_inventory"),
+    auth.supabase.rpc("get_inventory_units"),
+  ]);
   if (error) return databaseError(error);
-  return NextResponse.json({ ingredients: data ?? [] });
+  if (unitError) {
+    return NextResponse.json(
+      { error: "Metadata satuan bahan belum tersedia. Jalankan migrasi satuan stok." },
+      { status: 503 },
+    );
+  }
+  const units = Array.isArray(unitData)
+    ? new Map(unitData.map((row: Record<string, unknown>) => [String(row.id), row]))
+    : new Map();
+  const ingredients = (data ?? []).map((ingredient: Record<string, unknown>) => ({
+    ...ingredient,
+    ...Object.fromEntries(
+      Object.entries(units.get(String(ingredient.id)) ?? {}).filter(([key]) => key !== "id"),
+    ),
+  }));
+  return NextResponse.json({ ingredients });
 }
 
 export async function POST(request: Request) {
@@ -151,11 +171,33 @@ export async function POST(request: Request) {
   }
 
   if (parsed.data.action === "create") {
+    const unit = parsed.data.unit.trim().toLowerCase();
+    const family = ["kg", "kilogram", "g", "gram", "gram(g)"].includes(unit)
+      ? "g"
+      : ["l", "liter", "lt", "ml", "mililiter"].includes(unit)
+        ? "ml"
+        : "pcs";
+    const displayUnit = ["kg", "kilogram"].includes(unit)
+      ? "kg"
+      : ["l", "liter", "lt"].includes(unit)
+        ? "l"
+        : unit;
+    const factor = parsed.data.package_factor ?? (
+      family === "g" && displayUnit === "kg"
+      ? 1000
+      : family === "ml" && displayUnit === "l"
+        ? 1000
+        : family === "pcs"
+          ? 1
+          : 1
+    );
     const { data, error } = await auth.supabase.rpc(
-      "create_inventory_ingredient",
+      "create_inventory_ingredient_v2",
       {
         p_nama: parsed.data.name,
-        p_satuan: parsed.data.unit,
+        p_satuan_dasar: family,
+        p_satuan_tampilan: displayUnit,
+        p_faktor_kemas: factor,
         p_minimum_stok: parsed.data.minimum_stock,
       },
     );
@@ -205,12 +247,26 @@ export async function PATCH(request: Request) {
     );
   }
 
+  const unit = parsed.data.unit.trim().toLowerCase();
+  const displayUnit = ["kg", "kilogram"].includes(unit)
+    ? "kg"
+    : ["l", "liter", "lt"].includes(unit)
+      ? "l"
+      : unit;
+  const factor = parsed.data.package_factor ?? (
+    ["kg", "kilogram"].includes(unit)
+      ? 1000
+      : ["l", "liter", "lt"].includes(unit)
+        ? 1000
+        : 1
+  );
   const { data, error } = await auth.supabase.rpc(
-    "update_inventory_ingredient",
+    "update_inventory_ingredient_v2",
     {
       p_id: parsed.data.ingredient_id,
       p_nama: parsed.data.name,
-      p_satuan: parsed.data.unit,
+      p_satuan_tampilan: displayUnit,
+      p_faktor_kemas: factor,
       p_minimum_stok: parsed.data.minimum_stock,
     },
   );

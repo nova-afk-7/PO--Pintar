@@ -24,6 +24,9 @@ type Ingredient = {
   id: string;
   nama: string;
   satuan: string;
+  satuan_dasar?: "g" | "ml" | "pcs";
+  satuan_tampilan?: string;
+  faktor_kemas?: number;
   minimum_stok: number;
   jumlah_stok: number;
   jumlah_tersedia: number;
@@ -113,7 +116,49 @@ function responseError(payload: unknown, fallback: string) {
 }
 
 function formatQuantity(value: number) {
-  return new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 }).format(value);
+  return new Intl.NumberFormat("id-ID", { maximumFractionDigits: 6 }).format(value);
+}
+
+function baseUnit(ingredient: Ingredient) {
+  if (ingredient.satuan_dasar) return ingredient.satuan_dasar;
+  const unit = ingredient.satuan.toLowerCase();
+  if (["kg", "kilogram", "g", "gram"].includes(unit)) return "g";
+  if (["l", "liter", "lt", "ml", "mililiter"].includes(unit)) return "ml";
+  return "pcs";
+}
+
+function displayUnit(ingredient: Ingredient) {
+  return ingredient.satuan_tampilan || (
+    baseUnit(ingredient) === "g" ? "g"
+      : baseUnit(ingredient) === "ml" ? "ml"
+        : "pcs"
+  );
+}
+
+function unitOptions(ingredient: Ingredient) {
+  const base = baseUnit(ingredient);
+  if (base === "g") return ["g", "kg", "bungkus"];
+  if (base === "ml") return ["ml", "l", "botol"];
+  return ["pcs", "bungkus", "dus"];
+}
+
+function toBaseQuantity(ingredient: Ingredient, quantity: number, unit: string) {
+  if (!Number.isFinite(quantity) || quantity < 0) return 0;
+  if (unit === "kg") return quantity * 1000;
+  if (unit === "l") return quantity * 1000;
+  if (unit === "bungkus" || unit === "botol" || unit === "dus") {
+    return quantity * (ingredient.faktor_kemas || 1);
+  }
+  return quantity;
+}
+
+function fromBaseQuantity(ingredient: Ingredient, quantity: number, unit: string) {
+  if (unit === "kg") return quantity / 1000;
+  if (unit === "l") return quantity / 1000;
+  if (unit === "bungkus" || unit === "botol" || unit === "dus") {
+    return quantity / (ingredient.faktor_kemas || 1);
+  }
+  return quantity;
 }
 
 function formatDate(value: string) {
@@ -277,9 +322,10 @@ export default function InventoryManager() {
       </div>
 
       {error && (
-        <p role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-          {error}
-        </p>
+        <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+          <p>{error}</p>
+          <button type="button" onClick={() => void loadInventory()} className="rounded-md border border-red-300 bg-white px-3 py-1.5 font-semibold">Coba lagi</button>
+        </div>
       )}
       {success && (
         <p role="status" className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
@@ -321,11 +367,20 @@ export default function InventoryManager() {
             className="mt-5 grid gap-3 rounded-lg bg-slate-50 p-4 md:grid-cols-4"
             onSubmit={(event) => {
               const form = new FormData(event.currentTarget);
+              const unit = String(form.get("unit") ?? "pcs");
+              const minimumInput = Number(form.get("minimum_stock"));
+              const minimumBase =
+                unit === "kg" ? minimumInput * 1000
+                  : unit === "l" ? minimumInput * 1000
+                    : unit === "bungkus" || unit === "botol" || unit === "dus"
+                      ? minimumInput
+                      : minimumInput;
               void submit(event, {
                 action: "create",
                 name: String(form.get("name") ?? ""),
-                unit: String(form.get("unit") ?? ""),
-                minimum_stock: Number(form.get("minimum_stock")),
+                unit,
+                package_factor: Number(form.get("package_factor")) || 1,
+                minimum_stock: minimumBase,
               }, "POST", "Bahan berhasil ditambahkan. Catat batch untuk memasukkan jumlah stok.");
             }}
           >
@@ -334,12 +389,24 @@ export default function InventoryManager() {
               <input name="name" required minLength={2} maxLength={100} placeholder="Contoh: Tepung terigu" className="mt-1 w-full rounded-md border bg-white p-2" />
             </label>
             <label className="text-sm">
-              Satuan
-              <input name="unit" required maxLength={20} placeholder="kg, gram, liter, butir..." className="mt-1 w-full rounded-md border bg-white p-2" />
+              Satuan dasar
+              <select name="unit" required className="mt-1 w-full rounded-md border bg-white p-2">
+                <option value="g">Gram (g)</option>
+                <option value="kg">Kilogram (kg)</option>
+                <option value="ml">Mililiter (ml)</option>
+                <option value="l">Liter (l)</option>
+                <option value="pcs">Pcs/butir</option>
+                <option value="bungkus">Bungkus</option>
+                <option value="dus">Dus</option>
+              </select>
             </label>
             <label className="text-sm">
-              Batas stok minimum
+              Batas stok minimum (ikuti satuan yang dipilih)
               <input name="minimum_stock" type="number" min="0" step="any" required defaultValue="0" className="mt-1 w-full rounded-md border bg-white p-2" />
+            </label>
+            <label className="text-sm">
+              Isi 1 kemasan (opsional)
+              <input name="package_factor" type="number" min="0.000001" step="any" defaultValue="1" className="mt-1 w-full rounded-md border bg-white p-2" />
             </label>
             <div className="flex items-end">
               <button type="submit" disabled={saving} className="w-full rounded-md bg-emerald-700 px-3 py-2 font-semibold text-white disabled:opacity-50">
@@ -448,20 +515,21 @@ function InventoryRows({
   ) => void;
   onCloseAction: () => void;
 }) {
+  const viewUnit = displayUnit(ingredient);
   return (
     <>
       <tr className="border-b">
         <td className="px-5 py-4">
           <div className="font-semibold">{ingredient.nama}</div>
           <div className="mt-1 text-xs text-slate-500">
-            Batas minimum: {formatQuantity(ingredient.minimum_stok)} {ingredient.satuan}
+            Batas minimum: {formatQuantity(fromBaseQuantity(ingredient, ingredient.minimum_stok, viewUnit))} {viewUnit}
           </div>
         </td>
         <td className="py-4">
-          <b>{formatQuantity(ingredient.jumlah_tersedia)} {ingredient.satuan}</b>
+          <b>{formatQuantity(fromBaseQuantity(ingredient, ingredient.jumlah_tersedia, viewUnit))} {viewUnit}</b>
           {ingredient.jumlah_stok > ingredient.jumlah_tersedia && (
             <div className="text-xs text-red-600">
-              Termasuk kedaluwarsa: {formatQuantity(ingredient.jumlah_stok - ingredient.jumlah_tersedia)} {ingredient.satuan}
+              Termasuk kedaluwarsa: {formatQuantity(fromBaseQuantity(ingredient, ingredient.jumlah_stok - ingredient.jumlah_tersedia, viewUnit))} {viewUnit}
             </div>
           )}
         </td>
@@ -498,7 +566,7 @@ function InventoryRows({
                 {ingredient.batches.map((batch) => (
                   <div key={batch.id} className="rounded-md border bg-white p-3 text-sm">
                     <div className="flex justify-between gap-2">
-                      <b>{formatQuantity(batch.quantity)} {ingredient.satuan}</b>
+                      <b>{formatQuantity(fromBaseQuantity(ingredient, batch.quantity, viewUnit))} {viewUnit}</b>
                       <span className="text-slate-500">Masuk {formatDate(batch.received_date)}</span>
                     </div>
                     <div className="mt-1 text-xs text-slate-500">
@@ -523,7 +591,7 @@ function InventoryRows({
                     <li key={mutation.id} className="flex flex-wrap justify-between gap-2 rounded-md border bg-white p-2 text-sm">
                       <span>
                         <b className={mutation.type === "masuk" ? "text-emerald-700" : "text-amber-800"}>
-                          {mutation.type === "masuk" ? "Masuk" : "Keluar"} {formatQuantity(mutation.quantity)} {ingredient.satuan}
+                          {mutation.type === "masuk" ? "Masuk" : "Keluar"} {formatQuantity(fromBaseQuantity(ingredient, mutation.quantity, viewUnit))} {viewUnit}
                         </b>
                         {" · "}{mutation.reason}
                         {mutation.note ? ` · ${mutation.note}` : ""}
@@ -570,10 +638,13 @@ function ReceiveForm({
       onSubmit={(event) => {
         const form = new FormData(event.currentTarget);
         const expiryDate = String(form.get("expiry_date") ?? "");
+        const inputUnit = String(form.get("unit") ?? displayUnit(ingredient));
+        const inputQuantity = Number(form.get("quantity"));
+        const baseQuantity = toBaseQuantity(ingredient, inputQuantity, inputUnit);
         void onSubmit(event, {
           action: "receive",
           ingredient_id: ingredient.id,
-          quantity: Number(form.get("quantity")),
+          quantity: baseQuantity,
           supplier_name: String(form.get("supplier_name") ?? ""),
           received_date: String(form.get("received_date") ?? ""),
           expiry_date: expiryDate || null,
@@ -582,7 +653,15 @@ function ReceiveForm({
       }}
     >
       <h5 className="font-semibold md:col-span-3">Catat barang masuk: {ingredient.nama}</h5>
-      <label className="text-sm">Jumlah ({ingredient.satuan})<input name="quantity" type="number" min="0.001" step="any" required className="mt-1 w-full rounded-md border p-2" /></label>
+      <label className="text-sm">
+        Jumlah
+        <div className="mt-1 flex gap-2">
+          <input name="quantity" type="number" min="0.000001" step="any" required className="min-w-0 flex-1 rounded-md border p-2" />
+          <select name="unit" defaultValue={displayUnit(ingredient)} className="rounded-md border bg-white p-2">
+            {unitOptions(ingredient).map((unit) => <option key={unit} value={unit}>{unit}</option>)}
+          </select>
+        </div>
+      </label>
       <label className="text-sm">Pemasok (opsional)<input name="supplier_name" maxLength={100} className="mt-1 w-full rounded-md border p-2" /></label>
       <label className="text-sm">Tanggal diterima<input name="received_date" type="date" required className="mt-1 w-full rounded-md border p-2" /></label>
       <label className="text-sm">Tanggal kedaluwarsa (opsional)<input name="expiry_date" type="date" className="mt-1 w-full rounded-md border p-2" /></label>
@@ -611,17 +690,27 @@ function ConsumeForm({
       className="grid gap-3 rounded-lg border bg-white p-4 md:grid-cols-3"
       onSubmit={(event) => {
         const form = new FormData(event.currentTarget);
+        const inputUnit = String(form.get("unit") ?? displayUnit(ingredient));
+        const baseQuantity = toBaseQuantity(ingredient, Number(form.get("quantity")), inputUnit);
         void onSubmit(event, {
           action: "consume",
           ingredient_id: ingredient.id,
-          quantity: Number(form.get("quantity")),
+          quantity: baseQuantity,
           reason: String(form.get("reason") ?? "produksi"),
           note: String(form.get("note") ?? ""),
         }, "POST", "Stok keluar berhasil dicatat.");
       }}
     >
       <h5 className="font-semibold md:col-span-3">Catat stok keluar: {ingredient.nama}</h5>
-      <label className="text-sm">Jumlah ({ingredient.satuan})<input name="quantity" type="number" min="0.001" step="any" required className="mt-1 w-full rounded-md border p-2" /></label>
+      <label className="text-sm">
+        Jumlah
+        <div className="mt-1 flex gap-2">
+          <input name="quantity" type="number" min="0.000001" step="any" required className="min-w-0 flex-1 rounded-md border p-2" />
+          <select name="unit" defaultValue={displayUnit(ingredient)} className="rounded-md border bg-white p-2">
+            {unitOptions(ingredient).map((unit) => <option key={unit} value={unit}>{unit}</option>)}
+          </select>
+        </div>
+      </label>
       <label className="text-sm">Alasan
         <select name="reason" className="mt-1 w-full rounded-md border bg-white p-2">
           <option value="produksi">Pemakaian produksi</option>
@@ -651,23 +740,34 @@ function EditForm({
   onClose: () => void;
 }) {
   const hasStock = ingredient.jumlah_stok > 0;
+  const viewUnit = displayUnit(ingredient);
   return (
     <form
       className="grid gap-3 rounded-lg border bg-white p-4 md:grid-cols-4"
       onSubmit={(event) => {
         const form = new FormData(event.currentTarget);
+        const unit = String(form.get("unit") ?? viewUnit);
+        const minimumBase = toBaseQuantity(ingredient, Number(form.get("minimum_stock")), unit);
         void onSubmit(event, {
           ingredient_id: ingredient.id,
           name: String(form.get("name") ?? ""),
-          unit: String(form.get("unit") ?? ""),
-          minimum_stock: Number(form.get("minimum_stock")),
+          unit,
+          package_factor: Number(form.get("package_factor")) || ingredient.faktor_kemas || 1,
+          minimum_stock: minimumBase,
         }, "PATCH", "Informasi bahan berhasil diperbarui.");
       }}
     >
       <h5 className="font-semibold md:col-span-4">Ubah informasi bahan</h5>
       <label className="text-sm">Nama<input name="name" required minLength={2} maxLength={100} defaultValue={ingredient.nama} className="mt-1 w-full rounded-md border p-2" /></label>
-      <label className="text-sm">Satuan<input name="unit" required maxLength={20} defaultValue={ingredient.satuan} disabled={hasStock} className="mt-1 w-full rounded-md border p-2 disabled:bg-slate-100" /></label>
-      <label className="text-sm">Batas minimum<input name="minimum_stock" type="number" min="0" step="any" required defaultValue={ingredient.minimum_stok} className="mt-1 w-full rounded-md border p-2" /></label>
+      <label className="text-sm">Satuan
+        <select name="unit" required defaultValue={viewUnit} disabled={hasStock} className="mt-1 w-full rounded-md border bg-white p-2 disabled:bg-slate-100">
+          {unitOptions(ingredient).map((unit) => <option key={unit} value={unit}>{unit}</option>)}
+        </select>
+      </label>
+      <label className="text-sm">Batas minimum ({viewUnit})<input name="minimum_stock" type="number" min="0" step="any" required defaultValue={fromBaseQuantity(ingredient, ingredient.minimum_stok, viewUnit)} className="mt-1 w-full rounded-md border p-2" /></label>
+      <label className="text-sm">Isi 1 kemasan
+        <input name="package_factor" type="number" min="0.000001" step="any" defaultValue={ingredient.faktor_kemas || 1} className="mt-1 w-full rounded-md border p-2" />
+      </label>
       <div className="flex items-end gap-2">
         <button type="submit" disabled={saving} className="rounded-md bg-slate-900 px-3 py-2 font-semibold text-white disabled:opacity-50">{saving ? "Menyimpan..." : "Simpan"}</button>
         <button type="button" onClick={onClose} className="rounded-md border px-3 py-2">Batal</button>

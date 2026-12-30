@@ -399,6 +399,7 @@ revoke all on function public.receive_inventory_batch(uuid, numeric, text, date,
 revoke all on function public.consume_inventory_stock(uuid, numeric, text, text) from public, anon, authenticated;
 
 grant execute on function public.get_inventory() to authenticated;
+grant execute on function public.inventory_owner_id(boolean) to authenticated;
 grant execute on function public.create_inventory_ingredient(text, text, numeric) to authenticated;
 grant execute on function public.update_inventory_ingredient(uuid, text, text, numeric) to authenticated;
 grant execute on function public.receive_inventory_batch(uuid, numeric, text, date, date, text) to authenticated;

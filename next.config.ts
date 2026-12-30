@@ -1,17 +1,20 @@
 import type { NextConfig } from "next";
+import { PHASE_PRODUCTION_BUILD } from "next/constants";
 
-const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
-  turbopack: {
-    rules: {
-      "*.css": {
-        loaders: ["@tailwindcss/turbopack"],
-        as: "*.css",
+export default function nextConfig(phase: string): NextConfig {
+  return {
+    cacheComponents: true,
+    partialPrefetching: true,
+    experimental: phase === PHASE_PRODUCTION_BUILD
+      ? { turbopackPluginRuntimeStrategy: "workerThreads" }
+      : {},
+    turbopack: {
+      rules: {
+        "*.css": {
+          loaders: ["@tailwindcss/turbopack"],
+          as: "*.css",
+        },
       },
     },
-  },
-};
-
-export default nextConfig;
+  };
+}

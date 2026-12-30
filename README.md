@@ -10,18 +10,27 @@ cp .env.example .env.local
 npm run dev
 ```
 
-Jalankan `supabase/schema.sql`, `supabase/public_orders.sql`, lalu `supabase/inventory.sql` pada Supabase SQL Editor. Skrip pesanan membuat penyimpanan pesanan dan fungsi cek status. Skrip inventaris menghubungkan bahan, stok per batch, pemasok, dan mutasi stok ke akun penjual. Skrip inventaris tidak mengisi stok contoh; penjual perlu memasukkan bahan dan saldo awal dari kondisi fisik.
+Jalankan berurutan `supabase/schema.sql`, `supabase/public_orders.sql`, `supabase/inventory.sql`, `supabase/workflow.sql`, `supabase/whatsapp_notifications.sql`, `supabase/dashboard_improvements.sql`, lalu `supabase/payment_proofs.sql` pada Supabase SQL Editor. Migrasi bukti pembayaran menambahkan penyimpanan privat, unggahan gambar melalui tautan token pesanan, dan pemeriksaan manual penjual. Pra-penyaringan Gemini hanya menilai tampilan gambar; AI tidak memverifikasi transaksi atau penerimaan dana. Migrasi WhatsApp menambahkan persetujuan opt-in, transisi status tervalidasi, antrean pesan, catatan hasil kirim manual, dan retry. Migrasi dashboard mendukung periode PO yang bertumpang tindih serta arsip lunak pesanan. Workflow menambahkan log agen, draf chat, resep, katalog produk, periode PO, serta antrean persetujuan. Penjual mengatur tanggal dan kapasitas PO pada Menu dan Produk; halaman pembeli menampilkan periode aktif, nama usaha, katalog, dan kuota yang sesuai dengan periode pilihan.
 
-Isi `NEXT_PUBLIC_SUPABASE_URL` dan `NEXT_PUBLIC_SUPABASE_ANON_KEY` pada `.env.local` untuk pengembangan lokal. Aplikasi tidak memerlukan service-role key.
+Isi `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, dan `GEMINI_API_KEY` pada `.env.local` untuk pengembangan lokal. `GEMINI_API_KEY` hanya digunakan server-side. Aplikasi tidak memerlukan service-role key. Untuk produksi, tambahkan variabel yang sama pada pengaturan Environment Variables Vercel.
+
+## Alur agen dan persetujuan
+
+1. Penjual bisa menempelkan chat di halaman AI Agent; agen menyimpan hasilnya sebagai draf, bukan pesanan terkonfirmasi.
+2. Tinjau dan koreksi draf di halaman Pesanan. Draf baru menjadi pesanan publik setelah data lengkap dan kuota tersedia.
+3. Konfirmasi pesanan, pengadaan, penerimaan barang, dan penutupan PO masuk ke halaman Persetujuan. Perubahan dijalankan oleh database hanya setelah disetujui dan statusnya divalidasi ulang.
+4. Atur resep per menu di Resep dan Bahan serta saldo batch di Stok Bahan. Kebutuhan bahan dan kekurangan stok dihitung oleh kode aplikasi.
+5. Persetujuan kabar WhatsApp harus diberikan pembeli. Pesan hanya dibuka melalui WhatsApp click-to-chat; penjual mengirimnya sendiri lalu mencatat hasilnya. Tidak ada WhatsApp Business API atau pengiriman otomatis.
 
 ## Login Google penjual
 
 1. Isi `NEXT_PUBLIC_SUPABASE_URL` dan `NEXT_PUBLIC_SUPABASE_ANON_KEY` pada `.env.local`.
-2. Aktifkan Google provider di Supabase Authentication > Providers.
-3. Tambahkan redirect URL berikut pada Google/Supabase:
+2. Aktifkan Google provider di Supabase Authentication > Providers. Login email mengirim tautan sekali pakai melalui provider Email Supabase.
+3. Tambahkan URL callback berikut pada Supabase Authentication > URL Configuration > Redirect URLs:
    - `http://localhost:3000/auth/callback`
    - URL produksi: `https://domain-vercel-anda/auth/callback`
-4. Restart server pengembangan.
+4. Untuk login Google, tambahkan URL callback Supabase pada konfigurasi OAuth Google.
+5. Restart server pengembangan.
 
 ## Getting Started
 
@@ -60,4 +69,8 @@ Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/bui
 
 ## Penyimpanan pesanan
 
-Jalankan `supabase/public_orders.sql` di Supabase SQL Editor untuk membuat penyimpanan pesanan dan fungsi cek status. Pesanan publik disimpan permanen di Supabase; halaman status hanya menampilkan data untuk token yang benar. Dashboard penjual mengirim sesi Google terverifikasi untuk membaca dan mengonfirmasi pesanan.
+Pesanan publik disimpan permanen di Supabase; halaman status hanya menampilkan data untuk token yang benar. Dashboard penjual mengirim sesi terverifikasi untuk membaca pesanan. Konfirmasi tidak mengubah status secara langsung; tindakan tersebut harus melalui persetujuan penjual.
+
+## Bukti pembayaran QRIS
+
+Pembeli mengunggah bukti gambar dari halaman status pesanan menggunakan token privat. Gambar disimpan dalam bucket Supabase Storage privat; dashboard membuat tautan bertanda tangan yang berlaku 10 menit untuk penjual. Penjual harus memeriksa transaksi secara manual sebelum menandai bukti sudah diperiksa. Jika Gemini tidak tersedia, bukti tetap dapat dikirim dan berstatus perlu ditinjau manual. Atur `GEMINI_API_KEY` di environment server Vercel untuk mengaktifkan pra-penyaringan gambar; kunci API tidak boleh dikirim ke browser.
